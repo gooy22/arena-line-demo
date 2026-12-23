@@ -3,6 +3,9 @@ import { getLanguage } from './i18n.mjs';
 export const BRAND = 'PRJ4';
 export const PUBLIC_API_KEY = '507aa81f-4c27-4e37-9410-21dfb81e9efe';
 export const FEED_ENDPOINTS = [
+  // Current Parik24 public domain; the previous .pro host is blocked by some
+  // Ukrainian networks and the .org mirror is retained only as a fallback.
+  `wss://24parik-bet.net/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`,
   `wss://parik24.pro/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`,
   `wss://24parik-bet.org/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`
 ];
@@ -411,9 +414,13 @@ export class LiveFeed {
       }
     };
 
-    socket.onerror = () => {
+    socket.onerror = event => {
       if (socket !== this.socket) return;
       this.error = 'Немає з’єднання з джерелом матчів';
+      this.report('socket-error', {
+        readyState:socket.readyState,
+        eventType:String(event?.type || 'error')
+      });
     };
 
     socket.onclose = event => {
