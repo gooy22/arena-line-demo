@@ -3,6 +3,9 @@ import { getLanguage } from './i18n.mjs';
 export const BRAND = 'PRJ4';
 export const PUBLIC_API_KEY = '507aa81f-4c27-4e37-9410-21dfb81e9efe';
 export const FEED_ENDPOINTS = [
+  // User-confirmed working Parik24 site. Keep legacy hosts only as fallbacks.
+  `wss://parik2-4.biz/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`,
+  `wss://24parik-bet.net/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`,
   `wss://parik24.pro/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`,
   `wss://24parik-bet.org/direct-feed/feed?brand=${BRAND}&X-Api-Key=${PUBLIC_API_KEY}`
 ];
@@ -12,7 +15,7 @@ const RECORD_END = '\x1e';
 const MARKET_CHUNK = 40;
 const MAX_SYNC_EVENTS = 250;
 const TAXONOMY_ID_RE = /^(?:\d{1,16}|[a-f0-9]{32})$/i;
-const taxonomyURL = (kind,id,origin='https://parik24.pro') => TAXONOMY_ID_RE.test(String(id || '')) ? `${origin}/taxonomyicons/${kind}/${id}-164w` : '';
+const taxonomyURL = (kind,id,origin='https://parik2-4.biz') => TAXONOMY_ID_RE.test(String(id || '')) ? `${origin}/taxonomyicons/${kind}/${id}-164w` : '';
 const canonical = value => JSON.stringify(value, (_, v) =>
   v && !Array.isArray(v) && typeof v === 'object'
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
@@ -411,9 +414,13 @@ export class LiveFeed {
       }
     };
 
-    socket.onerror = () => {
+    socket.onerror = event => {
       if (socket !== this.socket) return;
       this.error = 'Немає з’єднання з джерелом матчів';
+      this.report('socket-error', {
+        readyState:socket.readyState,
+        eventType:String(event?.type || 'error')
+      });
     };
 
     socket.onclose = event => {

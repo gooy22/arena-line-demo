@@ -131,6 +131,10 @@ function pruneSyncedEvents() {
   }
 }
 
+function syncStorageStatus() {
+  return {backend:'process-memory',persistent:false};
+}
+
 function eventForSettlement(event) {
   return {
     eventId:event.id,
@@ -158,7 +162,7 @@ function patchIndexHtml(source) {
     /<meta\s+name=["']viewport["']\s+content=["'][^"']*["']\s*\/?>/i,
     '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">'
   );
-  html=html.replace(/\?+v=\d+/g,'?v=112');
+  html=html.replace(/\?+v=\d+/g,'?v=114');
   html=html.replace(
     '<img class="wordmark" src="/assets/wordmark.png" width="120" height="24" alt="Parik24">',
     '<span class="wordmark brand-placeholder" aria-hidden="true"></span>'
@@ -741,6 +745,31 @@ if (!window.__arenaLogoObserver) {
 }
 `;
   let patched=source.replace(oldBlock,newBlock);
+  patched=patched.replace(
+    "setHtml(selector, html) { const element = $(selector); if (element._content !== html) { element.innerHTML = html; element._content = html; } }",
+    `setHtml(selector, html) {
+      const element = $(selector);
+      if (element._content === html) return;
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const existing = new Map([...element.querySelectorAll('img.team-logo')].map(img => [img.currentSrc || img.src, img]));
+      template.content.querySelectorAll('img.team-logo').forEach(img => {
+        const key = img.currentSrc || img.src;
+        const previous = existing.get(key);
+        if (previous) { img.replaceWith(previous); existing.delete(key); }
+      });
+      element.replaceChildren(template.content);
+      element._content = html;
+    }`
+  );
+  patched=patched.replace(
+    "this.page === value || value === 'profile' && this.account ? 'active' : ''",
+    "this.page === value ? 'active' : ''"
+  );
+  patched=patched.replace(
+    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })",
+    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0, useGrouping:true })"
+  );
   patched=patched.replace(
     "startTime:saved.startTime, date:saved.date, competitors:saved.competitors || (saved.eventName || '').split(' - ').filter(Boolean).map(name => ({ name })),",
     "startTime:saved.startTime, date:saved.date, settlement:saved.settlement || null, competitors:saved.competitors || (saved.eventName || '').split(' - ').filter(Boolean).map(name => ({ name })),"
@@ -1404,9 +1433,10 @@ async function mergedSettlements(bodyBuffer, req) {
 }
 
 const server=http.createServer(async (req,res)=>{
+  let url;
   try {
     const method=req.method || 'GET';
-    const url=new URL(req.url || '/','http://localhost');
+    url=new URL(req.url || '/','http://localhost');
 
     if (url.pathname === '/api/media/team' && method === 'GET') {
       const id=safeString(url.searchParams.get('id'),32);
@@ -1498,11 +1528,13 @@ const server=http.createServer(async (req,res)=>{
     }
 
     if (url.pathname === '/health') {
+      
       const profileStorage=await profileStorageStatus();
+      const syncStorage=syncStorageStatus();
       return json(res,200,{
         ok:true,
         source:'arena-line-parik-sync-v4',
-        runtime:'parik-feed + synced-file-profile + flexible-bet-editor + multi-esports-settlement',
+        runtime:'parik-feed + process-memory-sync + blob-profile-store + flexible-bet-editor + multi-esports-settlement',
         sync:{
           lastClientAt:syncMeta.lastClientAt || null,
           source:syncMeta.source || null,
@@ -1514,7 +1546,8 @@ const server=http.createServer(async (req,res)=>{
           telemetry:syncMeta.telemetry
         },
         resultsSource,
-        profileStorage
+        profileStorage,
+        syncStorage
       });
     }
 
@@ -1695,11 +1728,12 @@ const server=http.createServer(async (req,res)=>{
       syncMeta.telemetry=telemetry;
       syncMeta.lastClientAt=Date.now();
       console.log('FEED_TELEMETRY '+JSON.stringify(telemetry));
-      return json(res,200,{ok:true});
+      return json(res,200,{ok:true,persistent:false});
     }
 
     if (url.pathname === '/api/sync/events') {
       if (method !== 'POST') return json(res,405,{ok:false,error:'Method not allowed'});
+      
       const body=await readBody(req,1_500_000);
       const value=JSON.parse(body.toString('utf8') || '{}');
       if (!Array.isArray(value.rows) || value.rows.length > 250) return json(res,400,{ok:false,error:'Invalid rows'});
@@ -1710,8 +1744,7 @@ const server=http.createServer(async (req,res)=>{
         syncedEvents.set(event.id,event);
         accepted++;
       }
-      syncMeta={
-        ...syncMeta,
+      const metaPatch={
         lastClientAt:Date.now(),
         source:safeString(value.source,500),
         sport:safeString(value.sport,20),
@@ -1719,7 +1752,9 @@ const server=http.createServer(async (req,res)=>{
         revision:Number(value.revision || 0),
         received:accepted
       };
+      syncMeta={...syncMeta,...metaPatch};
       pruneSyncedEvents();
+      
       scheduleMediaWarm([...syncedEvents.values()]);
       console.log('FEED_SYNC '+JSON.stringify({
         source:syncMeta.source,
@@ -1734,6 +1769,7 @@ const server=http.createServer(async (req,res)=>{
 
     if (url.pathname === '/api/sync/status') {
       if (method !== 'GET') return json(res,405,{ok:false,error:'Method not allowed'});
+      
       const ids=(url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0,100);
       const events=ids.length
         ? ids.map(id=>syncedEvents.get(id)).filter(Boolean)
@@ -1743,6 +1779,7 @@ const server=http.createServer(async (req,res)=>{
 
     if (url.pathname === '/api/settlements') {
       if (method !== 'POST') return json(res,405,{error:'Method not allowed'});
+      
       const body=await readBody(req,64_000);
       const merged=await mergedSettlements(body,req);
       return json(res,merged.status,merged.body);
@@ -1750,6 +1787,7 @@ const server=http.createServer(async (req,res)=>{
 
     if (url.pathname === '/api/results') {
       if (method !== 'GET') return json(res,405,{error:'Method not allowed'});
+      
       const ids=(url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0,100);
       const events=ids.map(id=>syncedEvents.get(String(id))).filter(Boolean).map(eventForSettlement);
       if (!events.length) return json(res,200,[]);
@@ -1759,6 +1797,7 @@ const server=http.createServer(async (req,res)=>{
 
     if (url.pathname === '/api/completed') {
       if (method !== 'GET') return json(res,405,{error:'Method not allowed'});
+      
       const competitor=url.searchParams.get('competitor') || '';
       if (!/^\d{1,16}$/.test(competitor)) return json(res,400,{error:'Invalid competitor'});
       const team=teamMetaByProviderId(competitor);
@@ -1806,6 +1845,7 @@ server.listen(port,'0.0.0.0',()=>{
     console.error('RESULTS_SOURCE_ERROR '+JSON.stringify(resultsSource));
   });
 
+  if (process.env.ARENA_SKIP_FRONTEND_SELFTEST !== '1') {
   setTimeout(async()=>{
     const base='http://127.0.0.1:'+port;
     const checks=[];
@@ -1946,4 +1986,5 @@ server.listen(port,'0.0.0.0',()=>{
       console.error('FRONTEND_SELFTEST_ERROR '+String(error?.stack||error));
     }
   },1200);
+  }
 });
