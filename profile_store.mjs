@@ -30,8 +30,9 @@ async function collectAccountIds(excludeEmail = '') {
   const excludedPath = excludeEmail ? blobPath(excludeEmail) : '';
   if (useBlobStorage()) {
     let cursor;
+    let page;
     do {
-      const page = await list({prefix:BLOB_PREFIX,limit:1000,...(cursor ? {cursor} : {})});
+      page = await list({prefix:BLOB_PREFIX,limit:1000,...(cursor ? {cursor} : {})});
       for (const blob of page.blobs || []) {
         if (blob.pathname === excludedPath) continue;
         const result = await get(blob.pathname,{access:'private',useCache:false});
