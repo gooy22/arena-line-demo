@@ -47,7 +47,7 @@ function authHeaders(account) {
     'authorization':'Bearer ' + String(account?.hash || '')
   };
 }
-export const money = value => new Intl.NumberFormat('ru-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping:false }).format(value / 100);
+export const money = value => new Intl.NumberFormat('ru-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping:true }).format(value / 100);
 export function cents(value) {
   if (!/^\d{1,9}([.,]\d{1,2})?$/.test(String(value).trim())) throw new Error('Укажите сумму с точностью до копеек');
   const result = Math.round(Number(String(value).replace(',', '.')) * 100);
