@@ -162,7 +162,7 @@ function patchIndexHtml(source) {
     /<meta\s+name=["']viewport["']\s+content=["'][^"']*["']\s*\/?>/i,
     '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">'
   );
-  html=html.replace(/\?+v=\d+/g,'?v=113');
+  html=html.replace(/\?+v=\d+/g,'?v=114');
   html=html.replace(
     '<img class="wordmark" src="/assets/wordmark.png" width="120" height="24" alt="Parik24">',
     '<span class="wordmark brand-placeholder" aria-hidden="true"></span>'
@@ -745,6 +745,31 @@ if (!window.__arenaLogoObserver) {
 }
 `;
   let patched=source.replace(oldBlock,newBlock);
+  patched=patched.replace(
+    "setHtml(selector, html) { const element = $(selector); if (element._content !== html) { element.innerHTML = html; element._content = html; } }",
+    `setHtml(selector, html) {
+      const element = $(selector);
+      if (element._content === html) return;
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const existing = new Map([...element.querySelectorAll('img.team-logo')].map(img => [img.currentSrc || img.src, img]));
+      template.content.querySelectorAll('img.team-logo').forEach(img => {
+        const key = img.currentSrc || img.src;
+        const previous = existing.get(key);
+        if (previous) { img.replaceWith(previous); existing.delete(key); }
+      });
+      element.replaceChildren(template.content);
+      element._content = html;
+    }`
+  );
+  patched=patched.replace(
+    "this.page === value || value === 'profile' && this.account ? 'active' : ''",
+    "this.page === value ? 'active' : ''"
+  );
+  patched=patched.replace(
+    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })",
+    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0, useGrouping:false })"
+  );
   patched=patched.replace(
     "startTime:saved.startTime, date:saved.date, competitors:saved.competitors || (saved.eventName || '').split(' - ').filter(Boolean).map(name => ({ name })),",
     "startTime:saved.startTime, date:saved.date, settlement:saved.settlement || null, competitors:saved.competitors || (saved.eventName || '').split(' - ').filter(Boolean).map(name => ({ name })),"
