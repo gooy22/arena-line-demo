@@ -768,7 +768,7 @@ if (!window.__arenaLogoObserver) {
   );
   patched=patched.replace(
     "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })",
-    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0, useGrouping:false })"
+    "new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0, useGrouping:true })"
   );
   patched=patched.replace(
     "startTime:saved.startTime, date:saved.date, competitors:saved.competitors || (saved.eventName || '').split(' - ').filter(Boolean).map(name => ({ name })),",
