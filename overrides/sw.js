@@ -1,4 +1,4 @@
-const CACHE = 'arena-line-sync-v114';
+const CACHE = 'arena-line-sync-v115';
 
 const PRECACHE = [
   '/',
