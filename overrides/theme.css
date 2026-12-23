@@ -2600,3 +2600,22 @@ body.bet-detail-open .bet-detail-footer{
   box-shadow: 0 0 0 2px var(--surface,#fff), 0 0 0 4px var(--yellow,#f2f740) !important;
   border-radius: 50%;
 }
+
+
+/* Arena Line: prevent focus artifacts on close controls and keep bet history layout stable. */
+.dialog-head .icon-button:focus,
+.dialog-head .icon-button:focus-visible,
+.site-menu-head button:focus,
+.site-menu-head button:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+#profile-content.history-view {
+  min-height: 0 !important;
+  height: auto !important;
+  flex: 1 1 auto !important;
+}
+#profile-content.history-view .bet-records {
+  min-height: 0 !important;
+}
